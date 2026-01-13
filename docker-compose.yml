@@ -1,0 +1,65 @@
+version: "3.9"
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: spims-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: spims_db
+      MYSQL_USER: spims_user
+      MYSQL_PASSWORD: spims_password
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - spims-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    container_name: spims-backend
+    environment:
+      DB_HOST: mysql
+      DB_USER: spims_user
+      DB_PASSWORD: spims_password
+      DB_NAME: spims_db
+      DB_PORT: 3306
+      JWT_SECRET: your_super_secret_jwt_key_change_in_production
+      JWT_EXPIRES_IN: 24h
+      PORT: 5001
+      NODE_ENV: production
+      CORS_ORIGIN: http://localhost:3000
+    ports:
+      - "5001:5001"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - spims-network
+    command: >
+      sh -c "node config/init-db.js && node server.js"
+
+  frontend:
+    build: ./frontend
+    container_name: spims-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - spims-network
+    environment:
+      VITE_BACKEND_URL: http://localhost:5001
+
+volumes:
+  mysql_data:
+
+networks:
+  spims-network:
+    driver: bridge
